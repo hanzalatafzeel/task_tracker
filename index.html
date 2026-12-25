@@ -1,0 +1,2236 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Work — Year Task & Habit Tracker</title>
+  <meta name="theme-color" content="#4f46e5" id="themeColorMeta" />
+  <meta name="description" content="Offline-first yearly habit & task tracker with measurable targets, custom active days, Rest/Snooze days, Habit Strength (Momentum %), and Weekday Breakdown." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Work Tracker" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overscroll-behavior-y: none;
+    }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.65); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .tracker-table-wrap {
+      overflow: auto;
+      max-height: calc(100vh - 285px);
+      min-height: 360px;
+    }
+    @media (max-width: 640px) {
+      .tracker-table-wrap { max-height: calc(100vh - 305px); }
+    }
+    .sticky-col { position: sticky; left: 0; z-index: 15; }
+    .sticky-head { position: sticky; top: 0; z-index: 20; }
+    .sticky-corner { position: sticky; top: 0; left: 0; z-index: 30; }
+
+    @keyframes popIn {
+      0% { transform: scale(0.75); }
+      60% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    .animate-pop { animation: popIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.4; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes fadeScale {
+      from { transform: scale(0.95); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .modal-sheet { animation: slideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+    @media (min-width: 640px) {
+      .modal-sheet { animation: fadeScale 0.18s ease-out; }
+    }
+    .today-pulse { box-shadow: inset 3px 0 0 0 #4f46e5; }
+    .dark .today-pulse { box-shadow: inset 3px 0 0 0 #818cf8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+  <!-- Top Sticky Navigation -->
+  <header class="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6">
+      <div class="h-14 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-sm shrink-0">
+            <i data-lucide="calendar-check-2" class="w-4 h-4"></i>
+          </div>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <button id="editTitleBtn" class="group flex items-center gap-1 text-base sm:text-lg font-bold tracking-tight truncate hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="Click to rename tracker">
+              <span id="trackerTitleText" class="truncate">Work</span>
+              <i data-lucide="pencil" class="w-3 h-3 opacity-0 group-hover:opacity-60 transition-opacity shrink-0"></i>
+            </button>
+            <select id="yearSelect" aria-label="Select year" class="text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-lg px-2 py-1 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+              <option value="2028">2028</option>
+            </select>
+          </div>
+        </div>
+
+        <nav class="hidden md:flex items-center bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/70 dark:border-slate-700/70" aria-label="Views">
+          <button data-view="grid" class="view-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
+            <i data-lucide="table-2" class="w-3.5 h-3.5"></i> Tracker
+          </button>
+          <button data-view="heatmap" class="view-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
+            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Year Pixels
+          </button>
+          <button data-view="insights" class="view-tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
+            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i> Insights
+          </button>
+        </nav>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="installAppBtn" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors" title="Install app on your phone">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Install</span>
+          </button>
+          <button id="jumpTodayBtn" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 transition-colors" title="Jump to today">
+            <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+            <span>Today</span>
+          </button>
+          <button id="themeToggleBtn" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label="Toggle dark mode" title="Toggle theme">
+            <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+            <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          </button>
+          <button id="settingsBtn" class="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" aria-label="Settings & Backup" title="Settings & Backup">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile View Switcher -->
+      <div class="md:hidden pb-2.5 flex items-center gap-1.5">
+        <div class="flex-1 flex items-center bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+          <button data-view="grid" class="view-tab flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold transition-all">
+            <i data-lucide="table-2" class="w-3.5 h-3.5"></i> Grid
+          </button>
+          <button data-view="heatmap" class="view-tab flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold transition-all">
+            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Year
+          </button>
+          <button data-view="insights" class="view-tab flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold transition-all">
+            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i> Stats
+          </button>
+        </div>
+        <button id="jumpTodayBtnMobile" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-500/20 shrink-0">
+          Today
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-3 sm:py-5 space-y-3 sm:space-y-4 pb-20 sm:pb-10">
+
+    <!-- Compact Stats Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3" aria-label="Progress summary">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">Momentum</p>
+          <p class="text-xl sm:text-2xl font-bold tracking-tight mt-0.5 text-indigo-600 dark:text-indigo-400 tabular-nums" id="statMomentum">0%</p>
+        </div>
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+          <i data-lucide="zap" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide" id="statScopeLabel">Month Rate</p>
+          <p class="text-xl sm:text-2xl font-bold tracking-tight mt-0.5 text-emerald-600 dark:text-emerald-400 tabular-nums" id="statRate">0%</p>
+        </div>
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+          <i data-lucide="check-circle-2" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">Missed · Rest</p>
+          <p class="text-xl sm:text-2xl font-bold tracking-tight mt-0.5 tabular-nums">
+            <span class="text-rose-600 dark:text-rose-400" id="statMissed">0</span>
+            <span class="text-slate-300 dark:text-slate-600 text-base mx-0.5">/</span>
+            <span class="text-sky-600 dark:text-sky-400 text-base" id="statRest">0</span>
+          </p>
+        </div>
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <i data-lucide="pause-circle" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">Active Streak</p>
+          <p class="text-xl sm:text-2xl font-bold tracking-tight mt-0.5 text-amber-600 dark:text-amber-400 tabular-nums"><span id="statStreak">0</span><span class="text-xs font-semibold text-slate-400 ml-1">days</span></p>
+        </div>
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+          <i data-lucide="flame" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: TRACKER GRID -->
+    <section id="view-grid" class="space-y-3">
+      <!-- Month Pills Bar + Add Column -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-2 sm:p-2.5 shadow-sm flex flex-col sm:flex-row sm:items-center gap-2">
+        <div id="monthPills" class="flex items-center gap-1 overflow-x-auto no-scrollbar flex-1 py-0.5" role="tablist" aria-label="Select month"></div>
+        <div class="flex items-center gap-1.5 shrink-0 border-t sm:border-t-0 sm:border-l border-slate-100 dark:border-slate-800 pt-2 sm:pt-0 sm:pl-2">
+          <button id="monthColsBtn" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors" title="Manage columns for this month">
+            <i data-lucide="columns-3" class="w-3.5 h-3.5"></i>
+            <span>Manage Cols</span>
+          </button>
+          <button id="addColBtn" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Add Task</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Helper Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center font-bold text-[10px]">✓</span> Tap = Done / Log</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400 inline-flex items-center justify-center font-bold text-[10px]">⏸</span> Rest (No penalty)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center font-bold text-[10px]">✗</span> Note = Reason</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="copyPrevColsBtn" class="hidden inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
+            <i data-lucide="copy" class="w-3 h-3"></i> Copy prev month cols
+          </button>
+          <span id="activeColScopeBadge" class="px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium"></span>
+        </div>
+      </div>
+
+      <!-- Main Responsive Grid Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div id="trackerContainer" class="tracker-table-wrap thin-scroll"></div>
+      </div>
+
+      <!-- Miss Reasons Preview -->
+      <div id="recentReasonsCard" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2.5">
+          <h3 class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="message-square-warning" class="w-3.5 h-3.5 text-rose-500"></i>
+            Missed Task Reasons (<span id="reasonsMonthLabel">This Month</span>)
+          </h3>
+          <span id="reasonsCountBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">0</span>
+        </div>
+        <div id="recentReasonsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+      </div>
+    </section>
+
+    <!-- VIEW: YEAR IN PIXELS HEATMAP -->
+    <section id="view-heatmap" class="hidden space-y-3">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold">Year in Pixels — <span id="heatmapYearLabel">2026</span></h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Har din ka completion score ek nazar me. Kisi bhi box par tap karke us din par jump karein.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <span>Less</span>
+            <span class="w-3.5 h-3.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"></span>
+            <span class="w-3.5 h-3.5 rounded bg-emerald-200 dark:bg-emerald-900/70"></span>
+            <span class="w-3.5 h-3.5 rounded bg-emerald-400 dark:bg-emerald-600"></span>
+            <span class="w-3.5 h-3.5 rounded bg-emerald-600 dark:bg-emerald-400"></span>
+            <span>100%</span>
+            <span class="ml-1 w-3.5 h-3.5 rounded bg-sky-300 dark:bg-sky-500/60"></span>
+            <span>Rest</span>
+            <span class="ml-1 w-3.5 h-3.5 rounded bg-rose-400 dark:bg-rose-500/80"></span>
+            <span>Missed</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto thin-scroll pb-2">
+          <div id="heatmapGrid" class="min-w-[640px]"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: INSIGHTS & CHARTS -->
+    <section id="view-insights" class="hidden space-y-3 sm:space-y-4">
+      <!-- Grit-style Weekday Breakdown Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-bold flex items-center gap-1.5">
+              <i data-lucide="calendar-days" class="w-4 h-4 text-indigo-500"></i>
+              Weekday Breakdown (<span id="weekdayYearLabel">2026</span>)
+            </h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Kis din aap sabse zyada consistent ho aur kis din tasks slip hote hain</p>
+          </div>
+          <div id="weekdayCallout" class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold"></div>
+        </div>
+        <div class="relative h-56">
+          <canvas id="weekdayChart"></canvas>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+          <h3 class="text-sm font-bold mb-1">Monthly Completion Rate</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Jan se Dec tak active scheduled tasks ka consistency trend</p>
+          <div class="relative h-60">
+            <canvas id="monthlyChart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+          <h3 class="text-sm font-bold mb-1">Top Miss Reasons</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Kaunse reason se tasks sabse zyada skip ho rahe hain</p>
+          <div class="relative h-60">
+            <canvas id="reasonsChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Task Breakdown with Habit Strength (Momentum %) & Best Streak -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold">Habit Strength & Breakdown (<span id="breakdownMonthLabel">Selected Month</span>)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Momentum %, current & best streak, schedule aur target averages</p>
+          </div>
+        </div>
+        <div id="taskBreakdownList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- CELL STATUS, TARGET VALUE & REASON MODAL -->
+  <div id="cellModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="cellModalTitle">
+    <div class="modal-sheet bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="sm:hidden flex justify-center pt-2.5 pb-1"><div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></div></div>
+      <div class="px-5 pt-3 sm:pt-5 pb-4 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p id="cellModalDate" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide"></p>
+            <h3 id="cellModalTitle" class="text-lg font-bold mt-0.5 flex items-center gap-2"></h3>
+          </div>
+          <button type="button" data-close-modal="cellModal" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Target Value Picker (Only for Measurable Target Columns) -->
+        <div id="targetValueSection" class="hidden p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Progress Logged</span>
+            <span id="targetGoalHint" class="text-xs font-bold text-indigo-600 dark:text-indigo-400"></span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="targetDecBtn" class="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-lg flex items-center justify-center">−</button>
+            <input type="number" id="targetValInput" min="0" step="any" class="flex-1 text-center text-lg font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+            <button type="button" id="targetIncBtn" class="w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-bold text-lg flex items-center justify-center">+</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="targetHalfBtn" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-400">50%</button>
+            <button type="button" id="targetFullBtn" class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 hover:bg-emerald-100">100% Target</button>
+          </div>
+        </div>
+
+        <!-- Status Toggle Buttons (4 states: Pending, Done, Snooze/Rest, Not Done) -->
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" data-status-pick="pending" class="status-pick-btn py-2 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center gap-1 transition-all">
+            <i data-lucide="circle" class="w-4 h-4"></i>
+            Clear
+          </button>
+          <button type="button" data-status-pick="done" class="status-pick-btn py-2 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center gap-1 transition-all">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            Done
+          </button>
+          <button type="button" data-status-pick="rest" class="status-pick-btn py-2 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center gap-1 transition-all">
+            <i data-lucide="pause-circle" class="w-4 h-4"></i>
+            Rest
+          </button>
+          <button type="button" data-status-pick="missed" class="status-pick-btn py-2 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center gap-1 transition-all">
+            <i data-lucide="x-circle" class="w-4 h-4"></i>
+            Missed
+          </button>
+        </div>
+
+        <!-- Reason Section -->
+        <div id="reasonSection" class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="cellReasonInput" class="text-xs font-semibold text-slate-700 dark:text-slate-300" id="reasonLabel">Reason (kyun nahi hua?)</label>
+            <button type="button" id="clearReasonBtn" class="text-[11px] font-medium text-slate-400 hover:text-rose-500">Clear</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="presetReasons"></div>
+          <textarea id="cellReasonInput" rows="2" placeholder="Likho reason ya quick note..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"></textarea>
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" data-close-modal="cellModal" class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors">Cancel</button>
+          <button type="button" id="saveCellBtn" class="flex-[1.5] py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT COLUMN MODAL (With Measurable Target + Active Days + Cue) -->
+  <div id="colModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="colModalTitle">
+    <div class="modal-sheet bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="sm:hidden flex justify-center pt-2.5 pb-1"><div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></div></div>
+      <div class="px-5 pt-3 sm:pt-5 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <p class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wide" id="colModalMonthLabel"></p>
+          <h3 id="colModalTitle" class="text-lg font-bold">Add Task Column</h3>
+        </div>
+        <button type="button" data-close-modal="colModal" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="px-5 py-4 overflow-y-auto thin-scroll space-y-3.5">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="col-span-2">
+            <label for="colNameInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Task Name</label>
+            <input id="colNameInput" type="text" maxlength="28" placeholder="e.g., Reading, Gym..." class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="colShortInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Short</label>
+            <input id="colShortInput" type="text" maxlength="8" placeholder="Read" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Task Type: Checkbox vs Measurable Target -->
+        <div>
+          <span class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Tracking Type</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-col-type="check" class="col-type-btn py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all">
+              <i data-lucide="check-square" class="w-3.5 h-3.5"></i> Yes / No
+            </button>
+            <button type="button" data-col-type="target" class="col-type-btn py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all">
+              <i data-lucide="gauge" class="w-3.5 h-3.5"></i> Measurable Target
+            </button>
+          </div>
+        </div>
+
+        <!-- Target Value + Unit (shown when type === 'target') -->
+        <div id="colTargetFields" class="hidden grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-indigo-50/60 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20">
+          <div>
+            <label for="colTargetInput" class="block text-[11px] font-semibold text-indigo-800 dark:text-indigo-300 mb-1">Daily Target</label>
+            <input id="colTargetInput" type="number" min="1" step="any" placeholder="20" class="w-full rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="colUnitInput" class="block text-[11px] font-semibold text-indigo-800 dark:text-indigo-300 mb-1">Unit</label>
+            <input id="colUnitInput" type="text" maxlength="12" placeholder="pages / min / km" class="w-full rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <!-- Custom Active Days (Mon-Sun) -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Active Days <span class="text-slate-400 font-normal">(OFF days don't hurt score)</span></span>
+          </div>
+          <div id="activeDaysPicker" class="grid grid-cols-7 gap-1"></div>
+        </div>
+
+        <!-- Optional Atoms-style Cue / Identity -->
+        <div>
+          <label for="colCueInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Cue / Identity <span class="text-slate-400 font-normal">(optional, e.g. "7 AM · Be a runner")</span></label>
+          <input id="colCueInput" type="text" maxlength="50" placeholder="e.g., After morning coffee · 20 pages" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div>
+          <span class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Accent Color</span>
+          <div id="colColorPicker" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <label id="applyAllMonthsWrap" class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-700/60 cursor-pointer">
+          <input id="applyAllMonthsCheck" type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" />
+          <span>Is task ko baki sab months me bhi add karein</span>
+        </label>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
+        <button type="button" id="deleteColBtn" class="hidden px-3.5 py-2.5 rounded-xl text-sm font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-400 dark:hover:bg-rose-500/25 transition-colors">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+        <button type="button" data-close-modal="colModal" class="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors">Cancel</button>
+        <button type="button" id="saveColBtn" class="flex-[1.5] py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors">Save Column</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MANAGE MONTH COLUMNS MODAL -->
+  <div id="manageColsModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="manageColsTitle">
+    <div class="modal-sheet bg-white dark:bg-slate-900 w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[85vh] flex flex-col">
+      <div class="sm:hidden flex justify-center pt-2.5 pb-1"><div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></div></div>
+      <div class="px-5 pt-3 sm:pt-5 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 id="manageColsTitle" class="text-lg font-bold">Manage Columns</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400" id="manageColsSubtitle"></p>
+        </div>
+        <button type="button" data-close-modal="manageColsModal" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto thin-scroll space-y-3 flex-1">
+        <div id="manageColsList" class="space-y-2"></div>
+        <button type="button" id="manageAddColBtn" class="w-full py-2.5 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-indigo-400 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center justify-center gap-1.5 transition-colors">
+          <i data-lucide="plus" class="w-4 h-4"></i> Add New Task Column
+        </button>
+        <div class="pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button type="button" id="modalCopyPrevBtn" class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors">
+            <i data-lucide="arrow-left-to-line" class="w-3.5 h-3.5"></i> Copy from Prev Month
+          </button>
+          <button type="button" id="modalSyncForwardBtn" class="py-2 px-3 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 dark:text-indigo-300 flex items-center justify-center gap-1.5 transition-colors">
+            <i data-lucide="arrow-right-from-line" class="w-3.5 h-3.5"></i> Apply to Remaining Months
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS / BACKUP / PWA MODAL -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-sheet bg-white dark:bg-slate-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="sm:hidden flex justify-center pt-2.5 pb-1"><div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></div></div>
+      <div class="px-5 pt-3 sm:pt-5 pb-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 id="settingsTitle" class="text-lg font-bold">Tracker Settings</h3>
+          <button type="button" data-close-modal="settingsModal" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="space-y-2.5">
+          <!-- Offline PWA Status Card -->
+          <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/50 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="pwaModeDot" class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                <span id="pwaModeText" class="text-xs font-bold text-slate-700 dark:text-slate-200">Offline-First Mode</span>
+              </div>
+              <span id="storagePersistBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">Checking…</span>
+            </div>
+            <button type="button" id="settingsInstallBtn" class="hidden w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
+              <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> Install as Phone App (PWA)
+            </button>
+            <div id="iosInstallTip" class="hidden text-[11px] leading-snug text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900/80 rounded-lg p-2.5 border border-slate-200/80 dark:border-slate-700">
+              <span class="font-semibold text-indigo-600 dark:text-indigo-400">iPhone tip:</span> Safari me niche <strong>Share</strong> icon tap karein → <strong>Add to Home Screen</strong> chunein.
+            </div>
+          </div>
+
+          <button type="button" id="loadDemoBtn" class="w-full py-2.5 px-3.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/70 dark:bg-indigo-500/10 hover:bg-indigo-100/80 text-indigo-700 dark:text-indigo-300 text-sm font-semibold flex items-center gap-2.5 transition-colors">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <div class="text-left">
+              <div>Load Sample Data</div>
+              <div class="text-[11px] font-normal opacity-80">Momentum, Targets, Rest days & Weekday charts test karein</div>
+            </div>
+          </button>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="exportCsvBtn" class="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i> Export CSV
+            </button>
+            <button type="button" id="exportJsonBtn" class="py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
+              <i data-lucide="download" class="w-4 h-4 text-indigo-600"></i> Backup JSON
+            </button>
+          </div>
+
+          <label class="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4 text-sky-600"></i> Restore JSON Backup
+            <input type="file" id="importJsonInput" accept="application/json" class="hidden" />
+          </label>
+
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <button type="button" id="resetYearBtn" class="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Clear All Year Data
+            </button>
+          </div>
+        </div>
+        <p class="text-[11px] text-center text-slate-400">100% private & offline — saara data aapke device par IndexedDB me rehta hai.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- INLINE CONFIRM / RENAME MODAL -->
+  <div id="confirmModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-950/55 backdrop-blur-[2px] p-4" role="dialog" aria-modal="true">
+    <div class="modal-sheet bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
+      <div>
+        <h3 id="confirmTitle" class="text-base font-bold">Are you sure?</h3>
+        <p id="confirmMessage" class="text-xs text-slate-500 dark:text-slate-400 mt-1"></p>
+      </div>
+      <div id="confirmInputWrap" class="hidden">
+        <input id="confirmInput" type="text" maxlength="32" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" data-close-modal="confirmModal" class="flex-1 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200">Cancel</button>
+        <button type="button" id="confirmOkBtn" class="flex-1 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SW UPDATE BANNER -->
+  <div id="swUpdateBanner" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[65] hidden items-center gap-2.5 bg-indigo-600 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl whitespace-nowrap">
+    <span>Naya update ready hai</span>
+    <button type="button" id="swReloadBtn" class="px-2.5 py-1 rounded-full bg-white text-indigo-700 hover:bg-indigo-50 text-[11px] font-bold transition-colors">Refresh</button>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] pointer-events-none opacity-0 transition-all duration-200 translate-y-2">
+    <div class="bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl flex items-center gap-2 whitespace-nowrap">
+      <span id="toastText">Saved</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'work_year_tracker_v2';
+      const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const WEEKDAYS_MON_FIRST = [1, 2, 3, 4, 5, 6, 0]; // Mon..Sun indices for JS getDay()
+      const PRESET_REASONS = ['Tired / Sick', 'No Time', 'Travel', 'Forgot', 'Emergency', 'Rest Day', 'Low Focus'];
+
+      const COLOR_PALETTE = [
+        { id: 'indigo', label: 'Indigo', dot: 'bg-indigo-500', pill: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300', ring: 'ring-indigo-500' },
+        { id: 'emerald', label: 'Emerald', dot: 'bg-emerald-500', pill: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', ring: 'ring-emerald-500' },
+        { id: 'amber', label: 'Amber', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', ring: 'ring-amber-500' },
+        { id: 'rose', label: 'Rose', dot: 'bg-rose-500', pill: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300', ring: 'ring-rose-500' },
+        { id: 'violet', label: 'Violet', dot: 'bg-violet-500', pill: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300', ring: 'ring-violet-500' },
+        { id: 'sky', label: 'Sky', dot: 'bg-sky-500', pill: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300', ring: 'ring-sky-500' },
+        { id: 'teal', label: 'Teal', dot: 'bg-teal-500', pill: 'bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300', ring: 'ring-teal-500' },
+        { id: 'orange', label: 'Orange', dot: 'bg-orange-500', pill: 'bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300', ring: 'ring-orange-500' }
+      ];
+
+      function defaultColumns() {
+        return [
+          { id: 'col_w', name: 'Workout', short: 'W', color: 'emerald', type: 'check', activeDays: [1, 2, 3, 4, 5, 6], cue: 'Morning · Mon–Sat' },
+          { id: 'col_m', name: 'Morning', short: 'M', color: 'amber', type: 'check', activeDays: [0, 1, 2, 3, 4, 5, 6], cue: 'Wake up on time' },
+          { id: 'col_task', name: 'Deep Work', short: 'Task', color: 'indigo', type: 'target', target: 3, unit: 'hrs', activeDays: [1, 2, 3, 4, 5, 6], cue: 'Focused study / work' },
+          { id: 'col_read', name: 'Read', short: 'Read', color: 'violet', type: 'target', target: 20, unit: 'pages', activeDays: [0, 1, 2, 3, 4, 5, 6], cue: 'Before sleep' }
+        ];
+      }
+
+      const TODAY = new Date();
+      const TODAY_KEY = fmtDateKey(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate());
+      const YESTERDAY = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() - 1);
+      const YESTERDAY_KEY = fmtDateKey(YESTERDAY.getFullYear(), YESTERDAY.getMonth(), YESTERDAY.getDate());
+
+      function fmtDateKey(y, m, d) {
+        return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+      function monthKey(y, m) { return `${y}-${m}`; }
+      function daysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
+      function getColor(colorId) { return COLOR_PALETTE.find(c => c.id === colorId) || COLOR_PALETTE[0]; }
+      function uid(prefix = 'c') { return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`; }
+      function escapeHtml(str) {
+        return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function normalizeCol(c) {
+        return {
+          ...c,
+          type: c.type === 'target' ? 'target' : 'check',
+          target: c.type === 'target' ? Math.max(1, Number(c.target) || 10) : null,
+          unit: c.type === 'target' ? (c.unit || '') : '',
+          activeDays: Array.isArray(c.activeDays) && c.activeDays.length ? c.activeDays : [0, 1, 2, 3, 4, 5, 6],
+          cue: c.cue || ''
+        };
+      }
+
+      function isColActiveOnDay(col, dayOfWeek) {
+        const days = Array.isArray(col.activeDays) && col.activeDays.length ? col.activeDays : [0, 1, 2, 3, 4, 5, 6];
+        return days.includes(dayOfWeek);
+      }
+
+      function createDefaultState() {
+        const y = TODAY.getFullYear();
+        const colsByMonth = {};
+        for (let m = 0; m < 12; m++) colsByMonth[monthKey(y, m)] = defaultColumns();
+        return {
+          title: 'Work',
+          year: y,
+          activeMonth: TODAY.getMonth(),
+          activeView: 'grid',
+          darkMode: false,
+          columnsByMonth: colsByMonth,
+          records: {}
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('work_year_tracker_v1');
+          if (!raw) return createDefaultState();
+          const parsed = JSON.parse(raw);
+          const base = createDefaultState();
+          return {
+            ...base,
+            ...parsed,
+            columnsByMonth: parsed.columnsByMonth || base.columnsByMonth,
+            records: parsed.records || {}
+          };
+        } catch {
+          return createDefaultState();
+        }
+      }
+
+      // === IndexedDB Engine (100% Offline, Persistent Storage) ===
+      const IDB_NAME = 'WorkYearTrackerDB';
+      const IDB_STORE = 'state';
+      const IDB_KEY = 'app_state_v2';
+      let idbDb = null;
+      let isPersisted = false;
+
+      function openTrackerDB() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains(IDB_STORE)) req.result.createObjectStore(IDB_STORE);
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      function idbGet(db, key) {
+        return new Promise((resolve, reject) => {
+          const req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      function idbPut(db, key, val) {
+        return new Promise((resolve, reject) => {
+          const req = db.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).put(val, key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      let state = loadState();
+
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
+        if (idbDb) idbPut(idbDb, IDB_KEY, state).catch(() => {});
+      }
+
+      async function requestPersistentStorage() {
+        try {
+          if (navigator.storage && navigator.storage.persisted) {
+            isPersisted = await navigator.storage.persisted();
+            if (!isPersisted && navigator.storage.persist) isPersisted = await navigator.storage.persist();
+          }
+        } catch { isPersisted = false; }
+        updatePwaStatusUI();
+      }
+
+      async function initIndexedDB() {
+        try {
+          idbDb = await openTrackerDB();
+          const saved = await idbGet(idbDb, IDB_KEY) || await idbGet(idbDb, 'app_state_v1');
+          if (saved && saved.columnsByMonth && saved.records) {
+            const base = createDefaultState();
+            state = { ...base, ...saved, columnsByMonth: saved.columnsByMonth, records: saved.records };
+            renderAll();
+          } else {
+            await idbPut(idbDb, IDB_KEY, state);
+          }
+        } catch { idbDb = null; }
+        await requestPersistentStorage();
+      }
+
+      function ensureMonthCols(y, m) {
+        const k = monthKey(y, m);
+        if (!state.columnsByMonth[k]) {
+          if (m > 0 && state.columnsByMonth[monthKey(y, m - 1)]) {
+            state.columnsByMonth[k] = state.columnsByMonth[monthKey(y, m - 1)].map(c => normalizeCol({ ...c }));
+          } else {
+            state.columnsByMonth[k] = defaultColumns();
+          }
+        } else {
+          state.columnsByMonth[k] = state.columnsByMonth[k].map(normalizeCol);
+        }
+        return state.columnsByMonth[k];
+      }
+
+      function getCellRecord(dateKey, colId) {
+        return state.records[dateKey]?.[colId] || null;
+      }
+
+      function setCellRecord(dateKey, colId, status, reason = '', value = null) {
+        if (!state.records[dateKey]) state.records[dateKey] = {};
+        if (status === 'pending') {
+          delete state.records[dateKey][colId];
+          if (Object.keys(state.records[dateKey]).length === 0) delete state.records[dateKey];
+        } else {
+          state.records[dateKey][colId] = {
+            status,
+            reason: (reason || '').trim(),
+            value: value !== null && value !== '' && !Number.isNaN(Number(value)) ? Number(value) : null,
+            updatedAt: Date.now()
+          };
+        }
+        saveState();
+      }
+
+      // Compute fraction (0..1) for a cell
+      function getCellCompletion(rec, col) {
+        if (!rec) return 0;
+        if (rec.status === 'done') return 1;
+        if (rec.status === 'partial' && col.type === 'target' && col.target > 0) {
+          return Math.min(1, Math.max(0, (Number(rec.value) || 0) / col.target));
+        }
+        return 0;
+      }
+
+      // === Habit Strength / Momentum % (Anti-Streak-Guilt Exponential Decay) ===
+      // Grows on Done/Partial, pauses (0 penalty) on Rest or scheduled OFF days, gently dips (~12%) on Missed
+      function getColMomentum(col, year) {
+        const endDate = (year === TODAY.getFullYear())
+          ? new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate())
+          : new Date(year, 11, 31);
+        const startDate = new Date(year, 0, 1);
+
+        // Find first logged date for this column in the year so brand-new habits don't start penalized
+        let strength = 0;
+        let hasStarted = false;
+        const cur = new Date(startDate);
+        while (cur <= endDate) {
+          const m = cur.getMonth();
+          const d = cur.getDate();
+          const dk = fmtDateKey(year, m, d);
+          const rec = state.records[dk]?.[col.id];
+          const active = isColActiveOnDay(col, cur.getDay());
+
+          if (rec) hasStarted = true;
+          if (hasStarted) {
+            if (rec?.status === 'rest') {
+              // Snooze / Rest preserves strength untouched
+            } else if (rec?.status === 'done') {
+              strength = strength + (100 - strength) * 0.16;
+            } else if (rec?.status === 'partial') {
+              const frac = getCellCompletion(rec, col);
+              strength = strength + (100 - strength) * (0.16 * frac);
+            } else if (rec?.status === 'missed') {
+              strength = strength * 0.88; // gentle dent, never hard-reset to 0
+            } else if (active && dk !== TODAY_KEY) {
+              // Unlogged past active day slightly fades momentum
+              strength = strength * 0.94;
+            }
+          }
+          cur.setDate(cur.getDate() + 1);
+        }
+        return Math.round(strength);
+      }
+
+      // Current & Best Streak for a column (respects activeDays & Rest/Snooze!)
+      function getColStreaks(col, year) {
+        const endDate = (year === TODAY.getFullYear())
+          ? new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate())
+          : new Date(year, 11, 31);
+        let best = 0, running = 0;
+        const cur = new Date(year, 0, 1);
+        while (cur <= endDate) {
+          const dk = fmtDateKey(year, cur.getMonth(), cur.getDate());
+          const rec = state.records[dk]?.[col.id];
+          const active = isColActiveOnDay(col, cur.getDay());
+          if (rec?.status === 'done') {
+            running++;
+            if (running > best) best = running;
+          } else if (rec?.status === 'rest' || !active) {
+            // Planned off-day or Rest keeps streak alive without inflating it
+          } else if (dk !== TODAY_KEY) {
+            running = 0;
+          }
+          cur.setDate(cur.getDate() + 1);
+        }
+        return { current: running, best };
+      }
+
+      // Overall daily streak (active days where >=1 task Done, Rest days don't break)
+      function getOverallStreak(year) {
+        let streak = 0;
+        const start = (year === TODAY.getFullYear())
+          ? new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate())
+          : new Date(year, 11, 31);
+        const cur = new Date(start);
+
+        function dayState(dObj) {
+          const m = dObj.getMonth();
+          const dk = fmtDateKey(dObj.getFullYear(), m, dObj.getDate());
+          const dayRec = state.records[dk] || {};
+          const cols = ensureMonthCols(dObj.getFullYear(), m);
+          const activeCols = cols.filter(c => isColActiveOnDay(c, dObj.getDay()));
+          if (activeCols.length === 0) return 'skip';
+          const hasDone = cols.some(c => dayRec[c.id]?.status === 'done');
+          if (hasDone) return 'done';
+          const allRest = activeCols.every(c => dayRec[c.id]?.status === 'rest');
+          if (allRest) return 'skip';
+          return 'none';
+        }
+
+        if (dayState(cur) === 'none') cur.setDate(cur.getDate() - 1);
+        while (cur.getFullYear() === year) {
+          const st = dayState(cur);
+          if (st === 'done') { streak++; cur.setDate(cur.getDate() - 1); }
+          else if (st === 'skip') { cur.setDate(cur.getDate() - 1); }
+          else break;
+        }
+        return streak;
+      }
+
+      function maybeCelebrate(dateKey, monthIdx) {
+        const [yy, mm, dd] = dateKey.split('-').map(Number);
+        const dow = new Date(yy, mm - 1, dd).getDay();
+        const cols = ensureMonthCols(state.year, monthIdx).filter(c => isColActiveOnDay(c, dow));
+        if (cols.length === 0) return;
+        const dayRec = state.records[dateKey] || {};
+        const allDone = cols.every(c => dayRec[c.id]?.status === 'done' || dayRec[c.id]?.status === 'rest');
+        const atLeastOneDone = cols.some(c => dayRec[c.id]?.status === 'done');
+        if (allDone && atLeastOneDone && typeof confetti === 'function') {
+          confetti({ particleCount: 55, spread: 60, origin: { y: 0.72 } });
+          showToast('Saare active tasks complete! 🎉');
+        }
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        document.getElementById('toastText').textContent = msg;
+        el.classList.remove('opacity-0', 'translate-y-2');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('opacity-0', 'translate-y-2'), 2100);
+      }
+
+      function applyTheme() {
+        const isDark = !!state.darkMode;
+        document.documentElement.classList.toggle('dark', isDark);
+        const meta = document.getElementById('themeColorMeta');
+        if (meta) meta.setAttribute('content', isDark ? '#0f172a' : '#4f46e5');
+      }
+
+      function openModal(id) {
+        const m = document.getElementById(id);
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+        if (window.lucide) lucide.createIcons();
+      }
+      function closeModal(id) {
+        const m = document.getElementById(id);
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      let confirmCallback = null;
+      function openConfirm({ title, message, okText = 'Confirm', danger = false, inputValue = null, onConfirm }) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMessage').textContent = message;
+        const okBtn = document.getElementById('confirmOkBtn');
+        okBtn.textContent = okText;
+        okBtn.className = danger
+          ? 'flex-1 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white'
+          : 'flex-1 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white';
+        const wrap = document.getElementById('confirmInputWrap');
+        const input = document.getElementById('confirmInput');
+        if (inputValue !== null) {
+          wrap.classList.remove('hidden');
+          input.value = inputValue;
+          setTimeout(() => input.focus(), 50);
+        } else {
+          wrap.classList.add('hidden');
+        }
+        confirmCallback = onConfirm;
+        openModal('confirmModal');
+      }
+
+      // === Render Stats ===
+      function renderStats() {
+        const y = state.year;
+        const isAll = state.activeMonth === 'all';
+        document.getElementById('statScopeLabel').textContent = isAll ? `${y} Rate` : `${MONTHS[state.activeMonth]} Rate`;
+
+        let doneScore = 0, missed = 0, rest = 0, totalLogged = 0;
+        const mStart = isAll ? 0 : state.activeMonth;
+        const mEnd = isAll ? 11 : state.activeMonth;
+
+        for (let m = mStart; m <= mEnd; m++) {
+          const cols = ensureMonthCols(y, m);
+          const dim = daysInMonth(y, m);
+          for (let d = 1; d <= dim; d++) {
+            const dk = fmtDateKey(y, m, d);
+            const dayRec = state.records[dk] || {};
+            cols.forEach(c => {
+              const r = dayRec[c.id];
+              if (!r) return;
+              if (r.status === 'rest') { rest++; }
+              else if (r.status === 'done') { doneScore += 1; totalLogged++; }
+              else if (r.status === 'partial') { doneScore += getCellCompletion(r, c); totalLogged++; }
+              else if (r.status === 'missed') { missed++; totalLogged++; }
+            });
+          }
+        }
+        const rate = totalLogged > 0 ? Math.round((doneScore / totalLogged) * 100) : 0;
+
+        // Average Momentum across current month's columns
+        const refM = isAll ? TODAY.getMonth() : state.activeMonth;
+        const refCols = ensureMonthCols(y, refM);
+        const avgMomentum = refCols.length
+          ? Math.round(refCols.reduce((sum, c) => sum + getColMomentum(c, y), 0) / refCols.length)
+          : 0;
+
+        document.getElementById('statMomentum').textContent = `${avgMomentum}%`;
+        document.getElementById('statRate').textContent = `${rate}%`;
+        document.getElementById('statMissed').textContent = missed;
+        document.getElementById('statRest').textContent = rest;
+        document.getElementById('statStreak').textContent = getOverallStreak(y);
+      }
+
+      function renderMonthPills() {
+        const container = document.getElementById('monthPills');
+        let html = '';
+        MONTHS.forEach((m, idx) => {
+          const active = state.activeMonth === idx;
+          const isCurrMonth = (state.year === TODAY.getFullYear() && idx === TODAY.getMonth());
+          html += `
+            <button role="tab" aria-selected="${active}" data-month="${idx}"
+              class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+                active ? 'bg-slate-900 text-white dark:bg-indigo-600 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }">
+              ${m}
+              ${isCurrMonth && !active ? '<span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-indigo-500"></span>' : ''}
+            </button>`;
+        });
+        const allActive = state.activeMonth === 'all';
+        html += `
+          <button role="tab" aria-selected="${allActive}" data-month="all"
+            class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
+              allActive ? 'bg-indigo-600 text-white shadow-sm' : 'text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/15'
+            }">
+            All Year
+          </button>`;
+        container.innerHTML = html;
+
+        const badge = document.getElementById('activeColScopeBadge');
+        const copyBtn = document.getElementById('copyPrevColsBtn');
+        if (allActive) {
+          badge.textContent = 'Full Year · 365+ days';
+          copyBtn.classList.add('hidden');
+          document.getElementById('monthColsBtn').classList.add('opacity-50', 'pointer-events-none');
+          document.getElementById('addColBtn').classList.add('opacity-50', 'pointer-events-none');
+        } else {
+          const cols = ensureMonthCols(state.year, state.activeMonth);
+          badge.textContent = `${MONTHS_FULL[state.activeMonth]} · ${cols.length} tasks`;
+          copyBtn.classList.toggle('hidden', state.activeMonth === 0);
+          document.getElementById('monthColsBtn').classList.remove('opacity-50', 'pointer-events-none');
+          document.getElementById('addColBtn').classList.remove('opacity-50', 'pointer-events-none');
+        }
+      }
+
+      // Build Month Table HTML
+      function buildMonthTable(y, m, includeMonthBanner = false) {
+        const cols = ensureMonthCols(y, m);
+        const dim = daysInMonth(y, m);
+        let html = '';
+
+        if (includeMonthBanner) {
+          html += `
+            <div class="px-4 py-2 bg-slate-100/90 dark:bg-slate-800/90 border-y border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">${MONTHS_FULL[m]} ${y}</span>
+              <button data-jump-month="${m}" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Edit ${MONTHS[m]} cols →</button>
+            </div>`;
+        }
+
+        html += `<table class="w-full border-collapse text-left">`;
+        html += `<thead><tr class="bg-slate-50/95 dark:bg-slate-800/95 border-b border-slate-200 dark:border-slate-700/80">`;
+        html += `
+          <th class="sticky-corner bg-slate-50/95 dark:bg-slate-800/95 px-2.5 sm:px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-r border-slate-200/80 dark:border-slate-700/80 w-[86px] sm:w-[116px] min-w-[86px] sm:min-w-[116px]">
+            Day
+          </th>`;
+
+        cols.forEach(c => {
+          const color = getColor(c.color);
+          const momentum = getColMomentum(c, y);
+          const streaks = getColStreaks(c, y);
+          const targetBadge = c.type === 'target' ? `<span class="text-[9px] font-semibold text-slate-400">${c.target}${c.unit ? ' ' + escapeHtml(c.unit) : ''}</span>` : '';
+          html += `
+            <th class="sticky-head bg-slate-50/95 dark:bg-slate-800/95 px-1.5 sm:px-2.5 py-2 text-center border-r border-slate-100 dark:border-slate-800 min-w-[96px] sm:min-w-[126px]">
+              <button type="button" data-edit-col="${c.id}" data-edit-month="${m}" class="group w-full flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 px-1 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors" title="Edit ${escapeHtml(c.name)}${c.cue ? ' — ' + escapeHtml(c.cue) : ''}">
+                <span class="inline-flex items-center gap-1 text-xs font-bold text-slate-800 dark:text-slate-100 max-w-full">
+                  <span class="w-2 h-2 rounded-full ${color.dot} shrink-0"></span>
+                  <span class="sm:hidden truncate">${escapeHtml(c.short || c.name)}</span>
+                  <span class="hidden sm:inline truncate">${escapeHtml(c.name)}</span>
+                </span>
+                ${targetBadge}
+                <span class="text-[10px] font-semibold flex items-center gap-1.5">
+                  <span class="text-indigo-600 dark:text-indigo-400" title="Habit Strength (Momentum)">⚡${momentum}%</span>
+                  ${streaks.current > 0 ? `<span class="text-amber-500">🔥${streaks.current}</span>` : ''}
+                </span>
+              </button>
+            </th>`;
+        });
+
+        html += `
+          <th class="sticky-head bg-slate-50/95 dark:bg-slate-800/95 px-2.5 py-2 text-center text-[10px] font-bold uppercase tracking-wider text-slate-400 min-w-[68px]">
+            Score
+          </th>`;
+        html += `</tr></thead><tbody>`;
+
+        for (let d = 1; d <= dim; d++) {
+          const dObj = new Date(y, m, d);
+          const dow = dObj.getDay();
+          const dk = fmtDateKey(y, m, d);
+          const isToday = (dk === TODAY_KEY);
+          const isWeekend = dow === 0 || dow === 6;
+          const dayRec = state.records[dk] || {};
+
+          let activeCount = 0, doneWeight = 0, missedCount = 0;
+          cols.forEach(c => {
+            const rec = dayRec[c.id];
+            const active = isColActiveOnDay(c, dow);
+            if (rec?.status === 'rest') return; // Rest excluded from denominator
+            if (active || rec) {
+              activeCount++;
+              doneWeight += getCellCompletion(rec, c);
+              if (rec?.status === 'missed') missedCount++;
+            }
+          });
+          const pct = activeCount > 0 ? Math.round((doneWeight / activeCount) * 100) : 0;
+
+          const rowBg = isToday
+            ? 'bg-indigo-50/70 dark:bg-indigo-500/10 today-pulse'
+            : isWeekend ? 'bg-slate-50/50 dark:bg-slate-900/60' : 'bg-white dark:bg-slate-900';
+
+          html += `<tr data-date-row="${dk}" class="${rowBg} border-b border-slate-100 dark:border-slate-800/80 hover:bg-indigo-50/30 dark:hover:bg-slate-800/40 transition-colors">`;
+          html += `
+            <td class="sticky-col ${rowBg} px-2.5 sm:px-3.5 py-2 border-r border-slate-200/80 dark:border-slate-700/80 whitespace-nowrap">
+              <div class="flex items-center justify-between gap-1.5">
+                <div>
+                  <div class="text-xs sm:text-[13px] font-bold ${isToday ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-100'} leading-tight">
+                    ${d} ${MONTHS[m]}
+                  </div>
+                  <div class="text-[10px] font-medium ${isWeekend ? 'text-amber-600/80 dark:text-amber-400/80' : 'text-slate-400'}">
+                    ${isToday ? 'Today' : WEEKDAYS[dow]}
+                  </div>
+                </div>
+                ${pct === 100 && activeCount > 0 ? '<span class="text-[11px]" title="All active tasks done!">✨</span>' : ''}
+              </div>
+            </td>`;
+
+          cols.forEach(c => {
+            const rec = dayRec[c.id];
+            const status = rec?.status || 'pending';
+            const reason = rec?.reason || '';
+            const active = isColActiveOnDay(c, dow);
+            const neverMissTwice = isToday && active && status === 'pending' && state.records[YESTERDAY_KEY]?.[c.id]?.status === 'missed';
+
+            let cellInner = '';
+            if (!active && status === 'pending') {
+              // Scheduled OFF day (Grit custom active days)
+              cellInner = `
+                <button type="button" data-cell-open="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                  class="px-2.5 h-8 rounded-lg bg-slate-100/80 dark:bg-slate-800/80 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition-colors"
+                  title="Scheduled OFF day — tap for bonus log">
+                  OFF
+                </button>`;
+            } else if (status === 'rest') {
+              // Snooze / Rest Day (Atoms)
+              cellInner = `
+                <button type="button" data-cell-open="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                  class="px-2.5 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300 border border-sky-200 dark:border-sky-500/30 text-[11px] font-bold flex items-center gap-1 hover:bg-sky-500/25 transition-all"
+                  title="${reason ? 'Rest: ' + escapeHtml(reason) : 'Rest / Snooze day (no streak penalty)'}">
+                  <i data-lucide="pause" class="w-3 h-3"></i> Rest
+                </button>`;
+            } else if (c.type === 'target') {
+              // Measurable Target Column UI
+              const val = Number(rec?.value) || 0;
+              const tPct = Math.min(100, Math.round((val / c.target) * 100));
+              if (status === 'missed') {
+                cellInner = `
+                  <button type="button" data-cell-open="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                    class="relative w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center hover:bg-rose-500/25 transition-all"
+                    title="${reason ? 'Reason: ' + escapeHtml(reason) : 'Missed — tap to add reason'}">
+                    <i data-lucide="x" class="w-4 h-4 stroke-[2.5]"></i>
+                    ${reason ? '<span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white dark:ring-slate-900"></span>' : ''}
+                  </button>`;
+              } else if (status === 'done' || status === 'partial') {
+                const isDone = status === 'done' || val >= c.target;
+                cellInner = `
+                  <button type="button" data-cell-open="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                    class="min-w-[60px] px-2 py-1 rounded-xl border ${
+                      isDone
+                        ? 'bg-emerald-500 text-white border-emerald-500 shadow-sm shadow-emerald-500/20 animate-pop'
+                        : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30'
+                    } flex flex-col items-center justify-center gap-0.5 transition-all"
+                    title="Logged ${val}/${c.target} ${escapeHtml(c.unit)} — tap to edit">
+                    <span class="text-[11px] font-bold tabular-nums leading-none">${val}/${c.target}</span>
+                    <div class="w-full h-1 rounded-full ${isDone ? 'bg-white/30' : 'bg-indigo-200 dark:bg-indigo-900'} overflow-hidden">
+                      <div class="h-full ${isDone ? 'bg-white' : 'bg-indigo-500'} rounded-full" style="width:${tPct}%"></div>
+                    </div>
+                  </button>`;
+              } else {
+                cellInner = `
+                  <button type="button" data-cell-open="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                    class="min-w-[54px] h-9 px-2 rounded-xl border-2 border-dashed ${neverMissTwice ? 'border-amber-400 bg-amber-50/50 dark:bg-amber-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-400'} text-[11px] font-semibold text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-all"
+                    title="Tap to log ${escapeHtml(c.name)}">
+                    0/${c.target}
+                  </button>`;
+              }
+            } else {
+              // Standard Yes/No Check Column UI
+              if (status === 'done') {
+                cellInner = `
+                  <button type="button" data-cell-toggle="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                    class="w-9 h-9 rounded-xl bg-emerald-500 text-white shadow-sm shadow-emerald-500/20 flex items-center justify-center hover:bg-emerald-600 transition-all animate-pop"
+                    title="Done — click to uncheck">
+                    <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+                  </button>`;
+              } else if (status === 'missed') {
+                cellInner = `
+                  <button type="button" data-cell-open="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                    class="relative w-9 h-9 rounded-xl bg-rose-500/15 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center hover:bg-rose-500/25 transition-all"
+                    title="${reason ? 'Reason: ' + escapeHtml(reason) : 'Not done — tap to add reason'}">
+                    <i data-lucide="x" class="w-4 h-4 stroke-[2.5]"></i>
+                    ${reason ? '<span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white dark:ring-slate-900"></span>' : ''}
+                  </button>`;
+              } else {
+                cellInner = `
+                  <button type="button" data-cell-toggle="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                    class="w-9 h-9 rounded-xl border-2 ${neverMissTwice ? 'border-amber-400 bg-amber-50/50 dark:bg-amber-500/10' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-400'} bg-transparent hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-all"
+                    aria-label="Mark ${escapeHtml(c.name)} done on ${d} ${MONTHS[m]}">
+                  </button>`;
+              }
+            }
+
+            const showNoteBtn = active && c.type === 'check' && status !== 'missed' && status !== 'rest';
+            const reasonBtn = showNoteBtn ? `
+              <button type="button" data-cell-open="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}"
+                class="w-6 h-7 rounded-lg flex items-center justify-center text-slate-300 dark:text-slate-600 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors"
+                title="Rest / Missed / Reason">
+                <i data-lucide="${reason ? 'message-square-text' : 'message-square-plus'}" class="w-3.5 h-3.5 ${reason ? 'text-amber-500' : ''}"></i>
+              </button>` : '';
+
+            html += `
+              <td class="px-1.5 sm:px-2 py-1.5 border-r border-slate-100 dark:border-slate-800/60 align-middle">
+                <div class="flex flex-col items-center justify-center gap-0.5">
+                  <div class="flex items-center justify-center gap-0.5">
+                    ${cellInner}
+                    ${reasonBtn}
+                  </div>
+                  ${neverMissTwice ? '<span class="text-[9px] font-bold text-amber-600 dark:text-amber-400">Don\'t miss 2x</span>' : ''}
+                  ${reason ? `<button type="button" data-cell-open="1" data-dk="${dk}" data-col="${c.id}" data-m="${m}" class="max-w-[92px] sm:max-w-[108px] truncate text-[10px] font-medium px-1.5 py-0.5 rounded ${status === 'rest' ? 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300' : 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'} hover:underline">${escapeHtml(reason)}</button>` : ''}
+                </div>
+              </td>`;
+          });
+
+          const barColor = pct === 100 ? 'bg-emerald-500' : pct >= 50 ? 'bg-indigo-500' : missedCount > 0 ? 'bg-rose-400' : 'bg-slate-300 dark:bg-slate-700';
+          html += `
+            <td class="px-2 py-1.5 text-center align-middle">
+              <div class="flex flex-col items-center gap-1">
+                <span class="text-[11px] font-bold tabular-nums ${pct === 100 && activeCount > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}">
+                  ${activeCount > 0 ? `${Math.round(doneWeight * 10) / 10}/${activeCount}` : '—'}
+                </span>
+                <div class="w-10 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width:${pct}%"></div>
+                </div>
+              </div>
+            </td>`;
+          html += `</tr>`;
+        }
+
+        html += `</tbody></table>`;
+        return html;
+      }
+
+      function renderGrid() {
+        const container = document.getElementById('trackerContainer');
+        const y = state.year;
+        if (state.activeMonth === 'all') {
+          let html = '';
+          for (let m = 0; m < 12; m++) html += buildMonthTable(y, m, true);
+          container.innerHTML = html;
+        } else {
+          container.innerHTML = buildMonthTable(y, state.activeMonth, false);
+        }
+        renderRecentReasons();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderRecentReasons() {
+        const card = document.getElementById('recentReasonsCard');
+        const list = document.getElementById('recentReasonsList');
+        const y = state.year;
+        const isAll = state.activeMonth === 'all';
+        const mStart = isAll ? 0 : state.activeMonth;
+        const mEnd = isAll ? 11 : state.activeMonth;
+        const items = [];
+
+        for (let m = mStart; m <= mEnd; m++) {
+          const cols = ensureMonthCols(y, m);
+          const colMap = Object.fromEntries(cols.map(c => [c.id, c]));
+          const dim = daysInMonth(y, m);
+          for (let d = dim; d >= 1; d--) {
+            const dk = fmtDateKey(y, m, d);
+            const dayRec = state.records[dk];
+            if (!dayRec) continue;
+            Object.entries(dayRec).forEach(([colId, rec]) => {
+              if (rec.status === 'missed') {
+                items.push({
+                  dk, m, d, colId,
+                  colName: colMap[colId]?.name || 'Task',
+                  color: colMap[colId]?.color || 'rose',
+                  reason: rec.reason || 'No reason added'
+                });
+              }
+            });
+          }
+        }
+
+        if (items.length === 0) { card.classList.add('hidden'); return; }
+        card.classList.remove('hidden');
+        document.getElementById('reasonsMonthLabel').textContent = isAll ? `${y}` : MONTHS_FULL[state.activeMonth];
+        document.getElementById('reasonsCountBadge').textContent = items.length;
+        items.sort((a, b) => b.dk.localeCompare(a.dk));
+        list.innerHTML = items.slice(0, 12).map(it => {
+          const color = getColor(it.color);
+          return `
+            <button type="button" data-cell-open="1" data-dk="${it.dk}" data-col="${it.colId}" data-m="${it.m}"
+              class="text-left p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-rose-300 dark:hover:border-rose-500/40 transition-colors">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="text-[11px] font-bold px-1.5 py-0.5 rounded-md ${color.pill}">${escapeHtml(it.colName)}</span>
+                <span class="text-[10px] font-medium text-slate-400">${it.d} ${MONTHS[it.m]}</span>
+              </div>
+              <p class="text-xs text-slate-700 dark:text-slate-200 line-clamp-2">${escapeHtml(it.reason)}</p>
+            </button>`;
+        }).join('');
+      }
+
+      function renderHeatmap() {
+        const y = state.year;
+        document.getElementById('heatmapYearLabel').textContent = y;
+        const grid = document.getElementById('heatmapGrid');
+        let html = `<div class="grid grid-cols-[44px_repeat(31,minmax(16px,1fr))] gap-1 items-center"><div></div>`;
+        for (let d = 1; d <= 31; d++) html += `<div class="text-[9px] font-semibold text-slate-400 text-center">${d}</div>`;
+
+        for (let m = 0; m < 12; m++) {
+          const cols = ensureMonthCols(y, m);
+          const dim = daysInMonth(y, m);
+          html += `<div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 pr-1">${MONTHS[m]}</div>`;
+          for (let d = 1; d <= 31; d++) {
+            if (d > dim) { html += `<div></div>`; continue; }
+            const dow = new Date(y, m, d).getDay();
+            const dk = fmtDateKey(y, m, d);
+            const dayRec = state.records[dk] || {};
+            let activeC = 0, doneW = 0, missed = 0, rest = 0;
+            cols.forEach(c => {
+              const r = dayRec[c.id];
+              if (r?.status === 'rest') { rest++; return; }
+              if (isColActiveOnDay(c, dow) || r) {
+                activeC++;
+                doneW += getCellCompletion(r, c);
+                if (r?.status === 'missed') missed++;
+              }
+            });
+            const pct = activeC ? doneW / activeC : 0;
+            let cls = 'bg-slate-100 dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/50';
+            if (doneW === 0 && rest > 0 && missed === 0) cls = 'bg-sky-300 dark:bg-sky-500/60';
+            else if (doneW === 0 && missed > 0) cls = 'bg-rose-400 dark:bg-rose-500/80';
+            else if (pct >= 0.99 && doneW > 0) cls = 'bg-emerald-600 dark:bg-emerald-400';
+            else if (pct >= 0.6) cls = 'bg-emerald-400 dark:bg-emerald-600';
+            else if (pct > 0) cls = 'bg-emerald-200 dark:bg-emerald-900/70';
+
+            const ring = dk === TODAY_KEY ? 'ring-2 ring-indigo-500' : '';
+            html += `
+              <button type="button" data-heatmap-jump="${m}" data-dk="${dk}"
+                class="aspect-square rounded-[4px] ${cls} ${ring} hover:scale-125 hover:z-10 transition-transform"
+                title="${d} ${MONTHS[m]} ${y}: ${Math.round(pct * 100)}%${rest ? `, ${rest} rest` : ''}${missed ? `, ${missed} missed` : ''}">
+              </button>`;
+          }
+        }
+        html += `</div>`;
+        grid.innerHTML = html;
+      }
+
+      // === Insights & Charts (Weekday Breakdown + Monthly + Miss Reasons + Momentum Cards) ===
+      let weekdayChartInst = null;
+      let monthlyChartInst = null;
+      let reasonsChartInst = null;
+
+      function renderInsights() {
+        const y = state.year;
+        const isDark = !!state.darkMode;
+        const textColor = isDark ? '#cbd5e1' : '#475569';
+        const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.2)';
+        document.getElementById('weekdayYearLabel').textContent = y;
+
+        // 1. Weekday Breakdown (Mon..Sun)
+        const wdDone = [0, 0, 0, 0, 0, 0, 0];
+        const wdTotal = [0, 0, 0, 0, 0, 0, 0];
+        for (let m = 0; m < 12; m++) {
+          const cols = ensureMonthCols(y, m);
+          const dim = daysInMonth(y, m);
+          for (let d = 1; d <= dim; d++) {
+            const dow = new Date(y, m, d).getDay();
+            const dr = state.records[fmtDateKey(y, m, d)] || {};
+            cols.forEach(c => {
+              const r = dr[c.id];
+              if (!r || r.status === 'rest') return;
+              if (r.status === 'done' || r.status === 'partial' || r.status === 'missed') {
+                wdTotal[dow]++;
+                wdDone[dow] += getCellCompletion(r, c);
+              }
+            });
+          }
+        }
+        const wdLabels = WEEKDAYS_MON_FIRST.map(i => WEEKDAYS[i]);
+        const wdRates = WEEKDAYS_MON_FIRST.map(i => wdTotal[i] > 0 ? Math.round((wdDone[i] / wdTotal[i]) * 100) : 0);
+        const wdColors = wdRates.map(r => r >= 75 ? 'rgba(16,185,129,0.85)' : r >= 45 ? 'rgba(99,102,241,0.85)' : 'rgba(244,63,94,0.8)');
+
+        // Callout badges for Best & Toughest Weekday
+        const populatedDays = WEEKDAYS_MON_FIRST
+          .filter(i => wdTotal[i] > 0)
+          .map(i => ({ name: WEEKDAYS[i], rate: Math.round((wdDone[i] / wdTotal[i]) * 100) }));
+        const calloutEl = document.getElementById('weekdayCallout');
+        if (populatedDays.length > 0) {
+          populatedDays.sort((a, b) => b.rate - a.rate);
+          const best = populatedDays[0];
+          const worst = populatedDays[populatedDays.length - 1];
+          calloutEl.innerHTML = `
+            <span class="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Best: ${best.name} (${best.rate}%)</span>
+            <span class="px-2 py-1 rounded-full bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">Toughest: ${worst.name} (${worst.rate}%)</span>`;
+        } else {
+          calloutEl.innerHTML = `<span class="text-slate-400">Log tasks to see weekday patterns</span>`;
+        }
+
+        if (weekdayChartInst) weekdayChartInst.destroy();
+        weekdayChartInst = new Chart(document.getElementById('weekdayChart'), {
+          type: 'bar',
+          data: {
+            labels: wdLabels,
+            datasets: [{ label: 'Consistency %', data: wdRates, backgroundColor: wdColors, borderRadius: 8, maxBarThickness: 42 }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true, max: 100, grid: { color: gridColor }, ticks: { color: textColor, callback: v => v + '%' } },
+              x: { grid: { display: false }, ticks: { color: textColor, font: { weight: '600' } } }
+            },
+            plugins: { legend: { display: false } }
+          }
+        });
+
+        // 2. Monthly completion rates
+        const monthlyRates = [];
+        for (let m = 0; m < 12; m++) {
+          const cols = ensureMonthCols(y, m);
+          const dim = daysInMonth(y, m);
+          let doneW = 0, total = 0;
+          for (let d = 1; d <= dim; d++) {
+            const dr = state.records[fmtDateKey(y, m, d)] || {};
+            cols.forEach(c => {
+              const r = dr[c.id];
+              if (!r || r.status === 'rest') return;
+              if (r.status === 'done' || r.status === 'partial' || r.status === 'missed') {
+                doneW += getCellCompletion(r, c);
+                total++;
+              }
+            });
+          }
+          monthlyRates.push(total > 0 ? Math.round((doneW / total) * 100) : 0);
+        }
+        if (monthlyChartInst) monthlyChartInst.destroy();
+        monthlyChartInst = new Chart(document.getElementById('monthlyChart'), {
+          type: 'bar',
+          data: {
+            labels: MONTHS,
+            datasets: [{ label: 'Completion %', data: monthlyRates, backgroundColor: 'rgba(99, 102, 241, 0.85)', borderRadius: 6, maxBarThickness: 28 }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: { beginAtZero: true, max: 100, grid: { color: gridColor }, ticks: { color: textColor, callback: v => v + '%' } },
+              x: { grid: { display: false }, ticks: { color: textColor } }
+            },
+            plugins: { legend: { display: false } }
+          }
+        });
+
+        // 3. Top miss reasons
+        const reasonCounts = {};
+        Object.entries(state.records).forEach(([dk, dayRec]) => {
+          if (!dk.startsWith(`${y}-`)) return;
+          Object.values(dayRec).forEach(r => {
+            if (r.status === 'missed') {
+              const key = (r.reason || 'Unspecified').trim();
+              reasonCounts[key] = (reasonCounts[key] || 0) + 1;
+            }
+          });
+        });
+        const sortedReasons = Object.entries(reasonCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+        if (reasonsChartInst) reasonsChartInst.destroy();
+        reasonsChartInst = new Chart(document.getElementById('reasonsChart'), {
+          type: 'doughnut',
+          data: {
+            labels: sortedReasons.length ? sortedReasons.map(x => x[0]) : ['No misses yet'],
+            datasets: [{
+              data: sortedReasons.length ? sortedReasons.map(x => x[1]) : [1],
+              backgroundColor: sortedReasons.length ? ['#f43f5e', '#f59e0b', '#8b5cf6', '#0ea5e9', '#10b981', '#64748b'] : [isDark ? '#1e293b' : '#e2e8f0'],
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: { legend: { position: 'bottom', labels: { color: textColor, boxWidth: 10, padding: 12, font: { size: 11 } } } }
+          }
+        });
+
+        // 4. Task Breakdown Cards with Momentum %, Best Streak, Active Days & Target Avg
+        const mIdx = state.activeMonth === 'all' ? TODAY.getMonth() : state.activeMonth;
+        document.getElementById('breakdownMonthLabel').textContent = MONTHS_FULL[mIdx] + ' ' + y;
+        const cols = ensureMonthCols(y, mIdx);
+        const dim = daysInMonth(y, mIdx);
+        document.getElementById('taskBreakdownList').innerHTML = cols.map(c => {
+          let done = 0, missed = 0, rest = 0, valSum = 0, valDays = 0;
+          for (let d = 1; d <= dim; d++) {
+            const r = state.records[fmtDateKey(y, mIdx, d)]?.[c.id];
+            if (!r) continue;
+            if (r.status === 'done') done++;
+            else if (r.status === 'missed') missed++;
+            else if (r.status === 'rest') rest++;
+            if (c.type === 'target' && r.value !== null && r.value > 0) { valSum += Number(r.value); valDays++; }
+          }
+          const momentum = getColMomentum(c, y);
+          const streaks = getColStreaks(c, y);
+          const color = getColor(c.color);
+          const schedStr = c.activeDays.length === 7 ? 'Daily' : WEEKDAYS_MON_FIRST.filter(i => c.activeDays.includes(i)).map(i => WEEKDAYS[i].slice(0, 2)).join('·');
+          const avgStr = (c.type === 'target' && valDays > 0) ? ` · Avg ${(valSum / valDays).toFixed(1)} ${escapeHtml(c.unit)}` : '';
+
+          return `
+            <div class="p-3.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="inline-flex items-center gap-2 font-bold text-sm">
+                    <span class="w-2.5 h-2.5 rounded-full ${color.dot} shrink-0"></span>
+                    <span class="truncate">${escapeHtml(c.name)}</span>
+                  </span>
+                  ${c.cue ? `<p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(c.cue)}</p>` : ''}
+                </div>
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300 shrink-0">⚡ ${momentum}%</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                <div class="h-full ${color.dot} rounded-full transition-all" style="width:${momentum}%"></div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <span>✓ ${done} · ✗ ${missed} · ⏸ ${rest}${avgStr}</span>
+                <span class="font-semibold text-amber-600 dark:text-amber-400">🔥 ${streaks.current} (Best ${streaks.best})</span>
+              </div>
+              <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">${schedStr}${c.type === 'target' ? ` · Target ${c.target} ${escapeHtml(c.unit)}` : ''}</div>
+            </div>`;
+        }).join('');
+      }
+
+      function renderAll() {
+        applyTheme();
+        document.getElementById('trackerTitleText').textContent = state.title;
+        document.getElementById('yearSelect').value = String(state.year);
+
+        document.querySelectorAll('.view-tab').forEach(btn => {
+          const active = btn.dataset.view === state.activeView;
+          btn.classList.toggle('bg-white', active);
+          btn.classList.toggle('dark:bg-slate-900', active);
+          btn.classList.toggle('text-indigo-600', active);
+          btn.classList.toggle('dark:text-indigo-400', active);
+          btn.classList.toggle('shadow-sm', active);
+          btn.classList.toggle('text-slate-500', !active);
+          btn.classList.toggle('dark:text-slate-400', !active);
+        });
+
+        document.getElementById('view-grid').classList.toggle('hidden', state.activeView !== 'grid');
+        document.getElementById('view-heatmap').classList.toggle('hidden', state.activeView !== 'heatmap');
+        document.getElementById('view-insights').classList.toggle('hidden', state.activeView !== 'insights');
+
+        renderStats();
+        renderMonthPills();
+        if (state.activeView === 'grid') renderGrid();
+        else if (state.activeView === 'heatmap') renderHeatmap();
+        else if (state.activeView === 'insights') renderInsights();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function scrollToToday(smooth = true) {
+        if (state.year !== TODAY.getFullYear()) state.year = TODAY.getFullYear();
+        if (state.activeMonth !== 'all' && state.activeMonth !== TODAY.getMonth()) state.activeMonth = TODAY.getMonth();
+        state.activeView = 'grid';
+        saveState();
+        renderAll();
+        setTimeout(() => {
+          const row = document.querySelector(`[data-date-row="${TODAY_KEY}"]`);
+          if (row) row.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+        }, 60);
+      }
+
+      // === Cell Modal State ===
+      let editingCell = null; // { dk, colId, m, status, col }
+
+      function openCellModal(dk, colId, m) {
+        const cols = ensureMonthCols(state.year, m);
+        const col = cols.find(c => c.id === colId);
+        if (!col) return;
+        const rec = getCellRecord(dk, colId);
+        const defaultStatus = rec ? rec.status : (col.type === 'target' ? 'done' : 'missed');
+        editingCell = { dk, colId, m, status: defaultStatus, col };
+
+        const [yy, mm, dd] = dk.split('-').map(Number);
+        const dObj = new Date(yy, mm - 1, dd);
+        document.getElementById('cellModalDate').textContent = `${WEEKDAYS[dObj.getDay()]}, ${dd} ${MONTHS_FULL[mm - 1]} ${yy}`;
+        const color = getColor(col.color);
+        document.getElementById('cellModalTitle').innerHTML = `<span class="w-3 h-3 rounded-full ${color.dot}"></span><span>${escapeHtml(col.name)}</span>`;
+        document.getElementById('cellReasonInput').value = rec?.reason || '';
+
+        // Measurable Target controls
+        const targetSec = document.getElementById('targetValueSection');
+        if (col.type === 'target') {
+          targetSec.classList.remove('hidden');
+          document.getElementById('targetGoalHint').textContent = `Target: ${col.target} ${col.unit}`;
+          document.getElementById('targetValInput').value = rec?.value ?? (defaultStatus === 'done' ? col.target : 0);
+        } else {
+          targetSec.classList.add('hidden');
+        }
+
+        document.getElementById('presetReasons').innerHTML = PRESET_REASONS.map(r => `
+          <button type="button" data-preset="${escapeHtml(r)}"
+            class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 dark:bg-slate-800 dark:hover:bg-rose-500/20 dark:text-slate-300 transition-colors">
+            ${escapeHtml(r)}
+          </button>`).join('');
+
+        syncStatusPickUI();
+        openModal('cellModal');
+      }
+
+      function syncStatusPickUI() {
+        document.querySelectorAll('.status-pick-btn').forEach(btn => {
+          const val = btn.dataset.statusPick;
+          const active = editingCell?.status === val || (editingCell?.status === 'partial' && val === 'done');
+          btn.className = 'status-pick-btn py-2 px-1 rounded-xl border text-[11px] font-semibold flex flex-col items-center gap-1 transition-all ';
+          if (active && val === 'done') btn.className += 'bg-emerald-50 border-emerald-500 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300';
+          else if (active && val === 'rest') btn.className += 'bg-sky-50 border-sky-500 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300';
+          else if (active && val === 'missed') btn.className += 'bg-rose-50 border-rose-500 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300';
+          else if (active && val === 'pending') btn.className += 'bg-slate-100 border-slate-500 text-slate-800 dark:bg-slate-800 dark:text-slate-100';
+          else btn.className += 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800';
+        });
+        const label = document.getElementById('reasonLabel');
+        if (editingCell?.status === 'missed') label.textContent = 'Reason (kyun nahi hua?)';
+        else if (editingCell?.status === 'rest') label.textContent = 'Rest / Snooze note (optional)';
+        else label.textContent = 'Note (optional)';
+      }
+
+      // === Column Modal State ===
+      let editingCol = null; // { colId | null, m, color, type, activeDays }
+
+      function renderColorPicker(selected) {
+        document.getElementById('colColorPicker').innerHTML = COLOR_PALETTE.map(c => `
+          <button type="button" data-pick-color="${c.id}" title="${c.label}"
+            class="w-7 h-7 rounded-full ${c.dot} transition-transform ${c.id === selected ? 'scale-110 ring-2 ring-offset-2 dark:ring-offset-slate-900 ' + c.ring : 'opacity-70 hover:opacity-100'}">
+          </button>`).join('');
+      }
+
+      function renderActiveDaysPicker() {
+        document.getElementById('activeDaysPicker').innerHTML = WEEKDAYS_MON_FIRST.map(dIdx => {
+          const on = editingCol.activeDays.includes(dIdx);
+          return `
+            <button type="button" data-toggle-day="${dIdx}"
+              class="py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
+                on ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700'
+              }">
+              ${WEEKDAYS[dIdx].slice(0, 2)}
+            </button>`;
+        }).join('');
+      }
+
+      function syncColTypeUI() {
+        document.querySelectorAll('.col-type-btn').forEach(btn => {
+          const active = btn.dataset.colType === editingCol.type;
+          btn.className = 'col-type-btn py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ' +
+            (active
+              ? 'bg-indigo-50 border-indigo-500 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+              : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800');
+        });
+        document.getElementById('colTargetFields').classList.toggle('hidden', editingCol.type !== 'target');
+      }
+
+      function openColModal(m, colId = null) {
+        const cols = ensureMonthCols(state.year, m);
+        const existing = colId ? cols.find(c => c.id === colId) : null;
+        editingCol = {
+          colId: existing ? existing.id : null,
+          m,
+          color: existing ? existing.color : 'indigo',
+          type: existing ? existing.type : 'check',
+          activeDays: existing ? [...existing.activeDays] : [0, 1, 2, 3, 4, 5, 6]
+        };
+
+        document.getElementById('colModalMonthLabel').textContent = `${MONTHS_FULL[m]} ${state.year}`;
+        document.getElementById('colModalTitle').textContent = existing ? 'Edit Task Column' : 'Add Task Column';
+        document.getElementById('colNameInput').value = existing ? existing.name : '';
+        document.getElementById('colShortInput').value = existing ? (existing.short || '') : '';
+        document.getElementById('colTargetInput').value = existing?.target || 20;
+        document.getElementById('colUnitInput').value = existing?.unit || 'pages';
+        document.getElementById('colCueInput').value = existing?.cue || '';
+        document.getElementById('deleteColBtn').classList.toggle('hidden', !existing);
+        document.getElementById('applyAllMonthsWrap').classList.toggle('hidden', !!existing);
+        document.getElementById('applyAllMonthsCheck').checked = false;
+
+        syncColTypeUI();
+        renderActiveDaysPicker();
+        renderColorPicker(editingCol.color);
+        openModal('colModal');
+        setTimeout(() => document.getElementById('colNameInput').focus(), 60);
+      }
+
+      function renderManageColsList() {
+        const m = state.activeMonth === 'all' ? TODAY.getMonth() : state.activeMonth;
+        const cols = ensureMonthCols(state.year, m);
+        document.getElementById('manageColsSubtitle').textContent = `${MONTHS_FULL[m]} ${state.year} · ${cols.length} task columns`;
+        document.getElementById('modalCopyPrevBtn').classList.toggle('hidden', m === 0);
+
+        document.getElementById('manageColsList').innerHTML = cols.map((c, idx) => {
+          const color = getColor(c.color);
+          const meta = c.type === 'target' ? `Target: ${c.target} ${c.unit}` : 'Yes / No';
+          const daysMeta = c.activeDays.length === 7 ? 'Daily' : `${c.activeDays.length}d/wk`;
+          return `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-3 h-3 rounded-full ${color.dot} shrink-0"></span>
+                <div class="min-w-0">
+                  <div class="text-sm font-bold truncate">${escapeHtml(c.name)}</div>
+                  <div class="text-[10px] text-slate-400">${escapeHtml(meta)} · ${daysMeta}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-move-col="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} class="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30" title="Move left">
+                  <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-move-col="${idx}" data-dir="1" ${idx === cols.length - 1 ? 'disabled' : ''} class="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30" title="Move right">
+                  <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                </button>
+                <button type="button" data-manage-edit="${c.id}" class="w-7 h-7 rounded-lg flex items-center justify-center text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/20" title="Edit">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>`;
+        }).join('');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function copyPrevMonthCols(m) {
+        if (m <= 0) return;
+        const prev = ensureMonthCols(state.year, m - 1);
+        state.columnsByMonth[monthKey(state.year, m)] = prev.map(c => normalizeCol({ ...c, activeDays: [...c.activeDays] }));
+        saveState();
+        renderAll();
+        showToast(`${MONTHS[m - 1]} ke columns ${MONTHS[m]} me copy ho gaye`);
+      }
+
+      function syncColsForward(m) {
+        const src = ensureMonthCols(state.year, m);
+        for (let k = m + 1; k < 12; k++) {
+          state.columnsByMonth[monthKey(state.year, k)] = src.map(c => normalizeCol({ ...c, activeDays: [...c.activeDays] }));
+        }
+        saveState();
+        renderAll();
+        showToast(`${MONTHS[m]} ke columns aage ke months par apply ho gaye`);
+      }
+
+      function loadDemoData() {
+        const y = state.year;
+        const activeM = state.activeMonth === 'all' ? TODAY.getMonth() : state.activeMonth;
+        const dim = daysInMonth(y, activeM);
+        const sampleReasons = ['Tired / Sick', 'Travel', 'No Time', 'Emergency', 'Late night work'];
+        const maxD = (y === TODAY.getFullYear() && activeM === TODAY.getMonth()) ? Math.min(TODAY.getDate(), dim) : Math.min(22, dim);
+
+        for (let offset = 2; offset >= 0; offset--) {
+          const m = activeM - offset;
+          if (m < 0) continue;
+          const mCols = ensureMonthCols(y, m);
+          const mMax = offset === 0 ? maxD : daysInMonth(y, m);
+          for (let d = 1; d <= mMax; d++) {
+            const dow = new Date(y, m, d).getDay();
+            const dk = fmtDateKey(y, m, d);
+            mCols.forEach((c, ci) => {
+              if (!isColActiveOnDay(c, dow)) return;
+              const seed = (d * 7 + ci * 13 + m * 5 + (dow === 3 ? 2 : 0)) % 12;
+              if (seed >= 4) {
+                setCellRecord(dk, c.id, 'done', '', c.type === 'target' ? c.target : null);
+              } else if (seed === 3 && c.type === 'target') {
+                setCellRecord(dk, c.id, 'partial', '', Math.max(1, Math.round(c.target * 0.6)));
+              } else if (seed === 2) {
+                setCellRecord(dk, c.id, 'rest', 'Planned break', null);
+              } else if (seed === 1) {
+                setCellRecord(dk, c.id, 'missed', sampleReasons[(d + ci) % sampleReasons.length], null);
+              }
+            });
+          }
+        }
+        saveState();
+        renderAll();
+        closeModal('settingsModal');
+        showToast('Sample data load ho gaya!');
+      }
+
+      function exportCsv() {
+        const y = state.year;
+        const rows = [['Date', 'Weekday', 'Month', 'Task', 'Type', 'Status', 'Value', 'Target', 'Unit', 'Reason']];
+        for (let m = 0; m < 12; m++) {
+          const cols = ensureMonthCols(y, m);
+          const dim = daysInMonth(y, m);
+          for (let d = 1; d <= dim; d++) {
+            const dk = fmtDateKey(y, m, d);
+            const wd = WEEKDAYS[new Date(y, m, d).getDay()];
+            const dr = state.records[dk] || {};
+            cols.forEach(c => {
+              const r = dr[c.id];
+              if (r) rows.push([dk, wd, MONTHS[m], c.name, c.type, r.status, r.value ?? '', c.target ?? '', c.unit || '', r.reason || '']);
+            });
+          }
+        }
+        const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        downloadFile(`${state.title.toLowerCase().replace(/\s+/g, '_')}_${y}.csv`, csv, 'text/csv');
+        showToast('CSV exported!');
+      }
+
+      function exportJson() {
+        downloadFile(`${state.title.toLowerCase().replace(/\s+/g, '_')}_backup_${state.year}.json`, JSON.stringify(state, null, 2), 'application/json');
+        showToast('JSON backup downloaded!');
+      }
+
+      function downloadFile(name, content, type) {
+        const blob = new Blob([content], { type });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      // === Event Delegation ===
+      document.addEventListener('click', (e) => {
+        const closeBtn = e.target.closest('[data-close-modal]');
+        if (closeBtn) { closeModal(closeBtn.dataset.closeModal); return; }
+        if (e.target.classList.contains('fixed') && e.target.getAttribute('role') === 'dialog') { closeModal(e.target.id); return; }
+
+        const viewBtn = e.target.closest('.view-tab');
+        if (viewBtn) { state.activeView = viewBtn.dataset.view; saveState(); renderAll(); return; }
+
+        const monthBtn = e.target.closest('[data-month]');
+        if (monthBtn) { const v = monthBtn.dataset.month; state.activeMonth = v === 'all' ? 'all' : Number(v); saveState(); renderAll(); return; }
+
+        const jumpM = e.target.closest('[data-jump-month]');
+        if (jumpM) { state.activeMonth = Number(jumpM.dataset.jumpMonth); saveState(); renderAll(); return; }
+
+        const hmJump = e.target.closest('[data-heatmap-jump]');
+        if (hmJump) {
+          state.activeMonth = Number(hmJump.dataset.heatmapJump);
+          state.activeView = 'grid';
+          saveState(); renderAll();
+          const dk = hmJump.dataset.dk;
+          setTimeout(() => {
+            const row = document.querySelector(`[data-date-row="${dk}"]`);
+            if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 60);
+          return;
+        }
+
+        const toggleBtn = e.target.closest('[data-cell-toggle]');
+        if (toggleBtn) {
+          const { dk, col, m } = toggleBtn.dataset;
+          const rec = getCellRecord(dk, col);
+          if (rec?.status === 'done') setCellRecord(dk, col, 'pending', '');
+          else { setCellRecord(dk, col, 'done', ''); maybeCelebrate(dk, Number(m)); }
+          renderStats(); renderGrid();
+          return;
+        }
+
+        const openBtn = e.target.closest('[data-cell-open]');
+        if (openBtn) { openCellModal(openBtn.dataset.dk, openBtn.dataset.col, Number(openBtn.dataset.m)); return; }
+
+        const editColBtn = e.target.closest('[data-edit-col]');
+        if (editColBtn) { openColModal(Number(editColBtn.dataset.editMonth), editColBtn.dataset.editCol); return; }
+
+        const stPick = e.target.closest('[data-status-pick]');
+        if (stPick && editingCell) {
+          editingCell.status = stPick.dataset.statusPick;
+          if (editingCell.col.type === 'target' && editingCell.status === 'done') {
+            const inp = document.getElementById('targetValInput');
+            if (!Number(inp.value)) inp.value = editingCell.col.target;
+          }
+          syncStatusPickUI();
+          return;
+        }
+
+        const preset = e.target.closest('[data-preset]');
+        if (preset) {
+          document.getElementById('cellReasonInput').value = preset.dataset.preset;
+          if (editingCell) {
+            editingCell.status = preset.dataset.preset === 'Rest Day' ? 'rest' : 'missed';
+            syncStatusPickUI();
+          }
+          return;
+        }
+
+        const typeBtn = e.target.closest('[data-col-type]');
+        if (typeBtn && editingCol) { editingCol.type = typeBtn.dataset.colType; syncColTypeUI(); return; }
+
+        const dayBtn = e.target.closest('[data-toggle-day]');
+        if (dayBtn && editingCol) {
+          const dIdx = Number(dayBtn.dataset.toggleDay);
+          if (editingCol.activeDays.includes(dIdx)) {
+            if (editingCol.activeDays.length <= 1) { showToast('Kam se kam 1 active day rakhein'); return; }
+            editingCol.activeDays = editingCol.activeDays.filter(x => x !== dIdx);
+          } else {
+            editingCol.activeDays.push(dIdx);
+          }
+          renderActiveDaysPicker();
+          return;
+        }
+
+        const colorBtn = e.target.closest('[data-pick-color]');
+        if (colorBtn && editingCol) { editingCol.color = colorBtn.dataset.pickColor; renderColorPicker(editingCol.color); return; }
+
+        const moveBtn = e.target.closest('[data-move-col]');
+        if (moveBtn) {
+          const idx = Number(moveBtn.dataset.moveCol);
+          const dir = Number(moveBtn.dataset.dir);
+          const m = state.activeMonth === 'all' ? TODAY.getMonth() : state.activeMonth;
+          const cols = ensureMonthCols(state.year, m);
+          const target = idx + dir;
+          if (target >= 0 && target < cols.length) {
+            [cols[idx], cols[target]] = [cols[target], cols[idx]];
+            saveState(); renderManageColsList(); renderGrid();
+          }
+          return;
+        }
+
+        const mEdit = e.target.closest('[data-manage-edit]');
+        if (mEdit) {
+          closeModal('manageColsModal');
+          const m = state.activeMonth === 'all' ? TODAY.getMonth() : state.activeMonth;
+          openColModal(m, mEdit.dataset.manageEdit);
+          return;
+        }
+      });
+
+      document.addEventListener('contextmenu', (e) => {
+        const toggleBtn = e.target.closest('[data-cell-toggle]');
+        if (toggleBtn) { e.preventDefault(); openCellModal(toggleBtn.dataset.dk, toggleBtn.dataset.col, Number(toggleBtn.dataset.m)); }
+      });
+
+      // Target +/- quick buttons inside cell modal
+      document.getElementById('targetDecBtn').addEventListener('click', () => {
+        if (!editingCell) return;
+        const inp = document.getElementById('targetValInput');
+        const step = editingCell.col.target >= 20 ? 5 : 1;
+        inp.value = Math.max(0, (Number(inp.value) || 0) - step);
+      });
+      document.getElementById('targetIncBtn').addEventListener('click', () => {
+        if (!editingCell) return;
+        const inp = document.getElementById('targetValInput');
+        const step = editingCell.col.target >= 20 ? 5 : 1;
+        inp.value = (Number(inp.value) || 0) + step;
+        editingCell.status = Number(inp.value) >= editingCell.col.target ? 'done' : 'partial';
+        syncStatusPickUI();
+      });
+      document.getElementById('targetHalfBtn').addEventListener('click', () => {
+        if (!editingCell) return;
+        document.getElementById('targetValInput').value = Math.max(1, Math.round(editingCell.col.target * 0.5));
+        editingCell.status = 'partial';
+        syncStatusPickUI();
+      });
+      document.getElementById('targetFullBtn').addEventListener('click', () => {
+        if (!editingCell) return;
+        document.getElementById('targetValInput').value = editingCell.col.target;
+        editingCell.status = 'done';
+        syncStatusPickUI();
+      });
+
+      // Top controls
+      document.getElementById('yearSelect').addEventListener('change', (e) => { state.year = Number(e.target.value); saveState(); renderAll(); });
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        state.darkMode = !state.darkMode; saveState(); applyTheme();
+        if (state.activeView === 'insights') renderInsights();
+      });
+      document.getElementById('jumpTodayBtn').addEventListener('click', () => scrollToToday(true));
+      document.getElementById('jumpTodayBtnMobile').addEventListener('click', () => scrollToToday(true));
+      document.getElementById('settingsBtn').addEventListener('click', () => openModal('settingsModal'));
+
+      document.getElementById('editTitleBtn').addEventListener('click', () => {
+        openConfirm({
+          title: 'Rename Tracker',
+          message: 'Apne tracker ka naam change karein (e.g., Work, Habits, Study).',
+          okText: 'Save',
+          inputValue: state.title,
+          onConfirm: (val) => {
+            const cleaned = (val || '').trim();
+            if (cleaned) { state.title = cleaned; saveState(); renderAll(); showToast('Title updated!'); }
+          }
+        });
+      });
+
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        const val = document.getElementById('confirmInput').value;
+        const cb = confirmCallback;
+        closeModal('confirmModal');
+        if (cb) cb(val);
+      });
+
+      document.getElementById('clearReasonBtn').addEventListener('click', () => { document.getElementById('cellReasonInput').value = ''; });
+      document.getElementById('saveCellBtn').addEventListener('click', () => {
+        if (!editingCell) return;
+        const reason = document.getElementById('cellReasonInput').value.trim();
+        let finalStatus = editingCell.status;
+        let finalVal = null;
+
+        if (editingCell.col.type === 'target' && (finalStatus === 'done' || finalStatus === 'partial')) {
+          finalVal = Math.max(0, Number(document.getElementById('targetValInput').value) || 0);
+          if (finalVal === 0) finalStatus = 'pending';
+          else if (finalVal >= editingCell.col.target) finalStatus = 'done';
+          else finalStatus = 'partial';
+        }
+
+        setCellRecord(editingCell.dk, editingCell.colId, finalStatus, reason, finalVal);
+        if (finalStatus === 'done') maybeCelebrate(editingCell.dk, editingCell.m);
+        closeModal('cellModal');
+        renderStats();
+        renderGrid();
+      });
+
+      document.getElementById('addColBtn').addEventListener('click', () => { if (state.activeMonth !== 'all') openColModal(state.activeMonth, null); });
+      document.getElementById('monthColsBtn').addEventListener('click', () => { if (state.activeMonth !== 'all') { renderManageColsList(); openModal('manageColsModal'); } });
+      document.getElementById('manageAddColBtn').addEventListener('click', () => {
+        closeModal('manageColsModal');
+        openColModal(state.activeMonth === 'all' ? TODAY.getMonth() : state.activeMonth, null);
+      });
+      document.getElementById('copyPrevColsBtn').addEventListener('click', () => {
+        if (typeof state.activeMonth === 'number' && state.activeMonth > 0) copyPrevMonthCols(state.activeMonth);
+      });
+      document.getElementById('modalCopyPrevBtn').addEventListener('click', () => {
+        const m = state.activeMonth === 'all' ? TODAY.getMonth() : state.activeMonth;
+        copyPrevMonthCols(m); renderManageColsList();
+      });
+      document.getElementById('modalSyncForwardBtn').addEventListener('click', () => {
+        const m = state.activeMonth === 'all' ? TODAY.getMonth() : state.activeMonth;
+        openConfirm({
+          title: 'Apply to Remaining Months?',
+          message: `${MONTHS_FULL[m]} ke saare task columns ${MONTHS[m]} ke baad wale months me replace ho jayenge.`,
+          okText: 'Apply',
+          onConfirm: () => { syncColsForward(m); closeModal('manageColsModal'); }
+        });
+      });
+
+      document.getElementById('saveColBtn').addEventListener('click', () => {
+        if (!editingCol) return;
+        const name = document.getElementById('colNameInput').value.trim();
+        const short = document.getElementById('colShortInput').value.trim();
+        const cue = document.getElementById('colCueInput').value.trim();
+        const target = Math.max(1, Number(document.getElementById('colTargetInput').value) || 10);
+        const unit = document.getElementById('colUnitInput').value.trim();
+        if (!name) { document.getElementById('colNameInput').focus(); showToast('Task name zaroori hai'); return; }
+
+        const cols = ensureMonthCols(state.year, editingCol.m);
+        if (editingCol.colId) {
+          const existing = cols.find(c => c.id === editingCol.colId);
+          if (existing) {
+            existing.name = name;
+            existing.short = short || name.slice(0, 6);
+            existing.color = editingCol.color;
+            existing.type = editingCol.type;
+            existing.target = editingCol.type === 'target' ? target : null;
+            existing.unit = editingCol.type === 'target' ? unit : '';
+            existing.activeDays = [...editingCol.activeDays];
+            existing.cue = cue;
+          }
+          showToast('Column updated!');
+        } else {
+          const newCol = normalizeCol({
+            id: uid('col'), name, short: short || name.slice(0, 6), color: editingCol.color,
+            type: editingCol.type, target, unit, activeDays: [...editingCol.activeDays], cue
+          });
+          cols.push(newCol);
+          if (document.getElementById('applyAllMonthsCheck').checked) {
+            for (let k = 0; k < 12; k++) {
+              if (k === editingCol.m) continue;
+              const targetCols = ensureMonthCols(state.year, k);
+              if (!targetCols.some(c => c.id === newCol.id)) targetCols.push(normalizeCol({ ...newCol, activeDays: [...newCol.activeDays] }));
+            }
+          }
+          showToast('New task column added!');
+        }
+        saveState(); closeModal('colModal'); renderAll();
+      });
+
+      document.getElementById('deleteColBtn').addEventListener('click', () => {
+        if (!editingCol || !editingCol.colId) return;
+        const cols = ensureMonthCols(state.year, editingCol.m);
+        if (cols.length <= 1) { showToast('Kam se kam 1 column hona chahiye'); return; }
+        const targetCol = cols.find(c => c.id === editingCol.colId);
+        closeModal('colModal');
+        openConfirm({
+          title: `Delete "${targetCol?.name}"?`,
+          message: `Ye column sirf ${MONTHS_FULL[editingCol.m]} se hatega.`,
+          okText: 'Delete',
+          danger: true,
+          onConfirm: () => {
+            state.columnsByMonth[monthKey(state.year, editingCol.m)] = cols.filter(c => c.id !== editingCol.colId);
+            saveState(); renderAll(); showToast('Column removed');
+          }
+        });
+      });
+
+      document.getElementById('loadDemoBtn').addEventListener('click', loadDemoData);
+      document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+      document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(String(reader.result));
+            if (data && data.columnsByMonth && data.records) {
+              state = { ...createDefaultState(), ...data };
+              saveState(); renderAll(); closeModal('settingsModal'); showToast('Backup restored!');
+            } else showToast('Invalid backup file');
+          } catch { showToast('File read error'); }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('resetYearBtn').addEventListener('click', () => {
+        closeModal('settingsModal');
+        openConfirm({
+          title: `Clear ${state.year} Data?`,
+          message: 'Saare checkmarks, targets aur reasons clear ho jayenge.',
+          okText: 'Clear All',
+          danger: true,
+          onConfirm: () => {
+            Object.keys(state.records).forEach(dk => { if (dk.startsWith(`${state.year}-`)) delete state.records[dk]; });
+            saveState(); renderAll(); showToast(`${state.year} data cleared`);
+          }
+        });
+      });
+
+      // === Offline PWA Install Prompt ===
+      let deferredInstallPrompt = null;
+      const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+      function updatePwaStatusUI() {
+        const headerBtn = document.getElementById('installAppBtn');
+        const settingsBtn = document.getElementById('settingsInstallBtn');
+        const iosTip = document.getElementById('iosInstallTip');
+        const modeText = document.getElementById('pwaModeText');
+        const modeDot = document.getElementById('pwaModeDot');
+        const persistBadge = document.getElementById('storagePersistBadge');
+
+        const standalone = isStandalone();
+        if (modeText) modeText.textContent = standalone ? 'Installed App (Offline Ready)' : 'Offline-First Mode';
+        if (modeDot) modeDot.className = standalone ? 'w-2 h-2 rounded-full bg-emerald-500' : 'w-2 h-2 rounded-full bg-indigo-500';
+        if (persistBadge) {
+          persistBadge.textContent = idbDb ? (isPersisted ? 'IndexedDB · Protected' : 'IndexedDB Active') : 'Local Storage';
+          persistBadge.className = isPersisted
+            ? 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+            : 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300';
+        }
+        if (headerBtn) {
+          headerBtn.classList.toggle('hidden', standalone || !deferredInstallPrompt);
+          headerBtn.classList.toggle('inline-flex', !standalone && !!deferredInstallPrompt);
+        }
+        if (settingsBtn) settingsBtn.classList.toggle('hidden', standalone || !deferredInstallPrompt);
+        if (iosTip) iosTip.classList.toggle('hidden', standalone || !isIos() || !!deferredInstallPrompt);
+      }
+
+      async function triggerInstallPrompt() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') showToast('App install ho gaya! 🎉');
+        deferredInstallPrompt = null;
+        updatePwaStatusUI();
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; updatePwaStatusUI(); });
+      window.addEventListener('appinstalled', () => { deferredInstallPrompt = null; updatePwaStatusUI(); showToast('Home Screen par add ho gaya!'); });
+      document.getElementById('installAppBtn').addEventListener('click', triggerInstallPrompt);
+      document.getElementById('settingsInstallBtn').addEventListener('click', triggerInstallPrompt);
+
+      // Register Service Worker for offline PWA caching
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').then((reg) => {
+            reg.addEventListener('updatefound', () => {
+              const nw = reg.installing;
+              if (!nw) return;
+              nw.addEventListener('statechange', () => {
+                if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                  const banner = document.getElementById('swUpdateBanner');
+                  banner.classList.remove('hidden');
+                  banner.classList.add('flex');
+                  document.getElementById('swReloadBtn').onclick = () => {
+                    nw.postMessage({ type: 'SKIP_WAITING' });
+                    window.location.reload();
+                  };
+                }
+              });
+            });
+          }).catch(() => {});
+        });
+      }
+
+      // Init
+      renderAll();
+      updatePwaStatusUI();
+      initIndexedDB();
+      setTimeout(() => {
+        if (state.activeView === 'grid' && state.year === TODAY.getFullYear() && state.activeMonth === TODAY.getMonth()) {
+          const row = document.querySelector(`[data-date-row="${TODAY_KEY}"]`);
+          if (row) row.scrollIntoView({ block: 'center' });
+        }
+      }, 120);
+    })();
+  </script>
+</body>
+</html>
